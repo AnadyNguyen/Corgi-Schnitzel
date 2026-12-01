@@ -6,8 +6,8 @@ using UnityEngine.SceneManagement;
 
 public class Movement : MonoBehaviour
 {
-    public float moveDuration = 0.12f;
-    public float gravityDuration = 0.10f;
+    public float moveDuration = GameParameters.CorgiMoveDuration;
+    public float gravityDuration = GameParameters.CorgiGravityDuration;
 
     public Grid grid;
     public Tilemap solidGround;
