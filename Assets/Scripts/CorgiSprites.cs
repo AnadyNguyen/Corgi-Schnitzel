@@ -6,7 +6,7 @@ public class CorgiSprites : MonoBehaviour
     public SpriteRenderer straightBodyPrefab;
     public Sprite cornerSprite;
     public Sprite cornerAltSprite;
-
+    
     public void RefreshSprites(Transform head, Vector3Int headCell, List<Vector3Int> bodyCells, List<Transform> body)
     {
         Vector3Int bellySide = Vector3Int.RoundToInt(head.rotation * Vector3.down);
@@ -80,21 +80,26 @@ public class CorgiSprites : MonoBehaviour
 
     private float GetCornerAngle(Vector3Int bend)
     {
+        // Rotate the corner piece depending on how the angle should be
+        // Connects a piece to the right and down
         if (bend.x > 0 && bend.y < 0)
         {
             return 90f;
         }
 
+        // Connects a piece to the right and up
         if (bend.x > 0 && bend.y > 0)
         {
             return 180f;
         }
 
+        // Connects a piece to the left and up
         if (bend.x < 0 && bend.y > 0)
         {
             return -90f;
         }
 
+        // Connects a piece to the left and down
         return 0f;
     }
 
@@ -102,22 +107,24 @@ public class CorgiSprites : MonoBehaviour
     {
         SpriteRenderer spriteRenderer = segment.GetComponent<SpriteRenderer>();
 
+        // Early return
         if (spriteRenderer == null || direction == Vector3Int.zero)
         {
             return;
         }
 
+        // 0 degrees is the default, with the head facing the right
         float angle = 0f;
-
+        
         if (direction.y > 0)
         {
-            angle = 90f;
+            angle = 90f; // Turns right to up
         }
         else if (direction.y < 0)
         {
-            angle = -90f;
+            angle = -90f; // Turns right to down
         }
-
+        
         spriteRenderer.flipX = direction.x < 0;
         spriteRenderer.flipY = false;
         segment.rotation = Quaternion.Euler(0f, 0f, angle);
