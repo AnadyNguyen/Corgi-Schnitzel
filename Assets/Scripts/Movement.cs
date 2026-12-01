@@ -1,4 +1,3 @@
-
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -29,6 +28,8 @@ public class Movement : MonoBehaviour
 
     private bool isMoving = false;
     private bool isResetting = false;
+
+    private int pendingGrowth;
 
     void Start()
     {
@@ -119,8 +120,8 @@ public class Movement : MonoBehaviour
 
         Treat collectedTreat = FindTreat(nextCell);
 
-        bool willGrow =
-            collectedTreat != null && bodyPrefab != null;
+        bool willGrow = bodyPrefab != null &&
+                        (collectedTreat != null || pendingGrowth > 0);
 
         int collisionLimit = bodyCells.Count;
 
@@ -137,16 +138,30 @@ public class Movement : MonoBehaviour
             }
         }
 
-        StartCoroutine(
-            MoveRoutine(direction, collectedTreat)
-        );
+        StartCoroutine(MoveRoutine(direction, collectedTreat, willGrow));
     }
 
-    IEnumerator MoveRoutine(
-        Vector3Int direction,
-        Treat collectedTreat)
+    IEnumerator MoveRoutine(Vector3Int direction, Treat collectedTreat, bool willGrow)
     {
         isMoving = true;
+
+        bool keepLastSegmentStill = willGrow && body.Count > 0;
+        Vector3Int lastCellBeforeMove = headCell;
+
+        if (willGrow)
+        {
+            int newIndex = Mathf.Max(0, body.Count - 1);
+
+            if (keepLastSegmentStill)
+            {
+                lastCellBeforeMove = bodyCells[bodyCells.Count - 1];
+            }
+            
+            Transform newSegment = Instantiate(bodyPrefab, GetWorld(lastCellBeforeMove), Quaternion.identity);
+            
+            body.Insert(newIndex, newSegment);
+            bodyCells.Insert(newIndex, lastCellBeforeMove);
+        }
 
         Vector3[] starts = new Vector3[body.Count];
         Vector3[] ends = new Vector3[body.Count];
@@ -158,6 +173,25 @@ public class Movement : MonoBehaviour
             starts[i] = body[i].position;
             ends[i] = previous;
             previous = starts[i];
+        }
+
+        if (keepLastSegmentStill)
+        {
+            int lastIndex = body.Count - 1;
+            ends[lastIndex] = starts[lastIndex];
+
+            Vector3 frontEnd;
+
+            if (lastIndex > 0)
+            {
+                frontEnd = ends[lastIndex - 1];
+            }
+            else
+            {
+                frontEnd = transform.position;
+            }
+            
+            RotateSegment(body[lastIndex], frontEnd - ends[lastIndex]);
         }
 
         Vector3 headStart = transform.position;
@@ -194,13 +228,24 @@ public class Movement : MonoBehaviour
             bodyCells[0] = headCell;
         }
 
+        if (keepLastSegmentStill)
+        {
+            bodyCells[bodyCells.Count - 1] = lastCellBeforeMove;
+        }
+        
         headCell = nextCell;
 
-        if (collectedTreat != null && bodyPrefab != null)
+        if (willGrow)
         {
-            Grow();
-            Destroy(collectedTreat.gameObject);
-            Debug.Log("Treat collected!");
+            if (collectedTreat != null)
+            {
+                Destroy(collectedTreat.gameObject);
+                Debug.Log("Treat collected!");
+            }
+            else
+            {
+                pendingGrowth--;
+            }
         }
 
         yield return ApplyGravity();
@@ -259,7 +304,7 @@ public class Movement : MonoBehaviour
 
             if (collectedTreat != null && bodyPrefab != null)
             {
-                Grow();
+                pendingGrowth++;
                 Destroy(collectedTreat.gameObject);
                 Debug.Log("Treat collected!");
             }
@@ -384,31 +429,6 @@ public class Movement : MonoBehaviour
         {
             body[i].position = ends[i];
         }
-    }
-
-    void Grow()
-    {
-        if (bodyPrefab == null)
-        {
-            return;
-        }
-
-        int insertIndex = body.Count > 0
-            ? body.Count - 1
-            : 0;
-
-        Vector3Int newCell = bodyCells.Count > 0
-            ? bodyCells[bodyCells.Count - 1]
-            : headCell;
-
-        Transform segment = Instantiate(
-            bodyPrefab,
-            GetWorld(newCell),
-            Quaternion.identity
-        );
-
-        body.Insert(insertIndex, segment);
-        bodyCells.Insert(insertIndex, newCell);
     }
 
     Vector3 GetWorld(Vector3Int cell)
