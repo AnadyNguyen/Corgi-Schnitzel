@@ -11,6 +11,7 @@ public class Movement : MonoBehaviour
 
     public Grid grid;
     public Tilemap solidGround;
+    public CorgiSprites corgiSprites;
 
     public Transform bodyPrefab;
     public Transform startingBody;
@@ -64,7 +65,12 @@ public class Movement : MonoBehaviour
             bodyCells.Add(cell);
             body[i].position = GetWorld(cell);
         }
-
+        
+        if (corgiSprites != null)
+        {
+            corgiSprites.RefreshSprites(transform, headCell, bodyCells, body);
+        }
+        
         StartCoroutine(InitialGravity());
     }
 
@@ -179,35 +185,15 @@ public class Movement : MonoBehaviour
         {
             int lastIndex = body.Count - 1;
             ends[lastIndex] = starts[lastIndex];
-
-            Vector3 frontEnd;
-
-            if (lastIndex > 0)
-            {
-                frontEnd = ends[lastIndex - 1];
-            }
-            else
-            {
-                frontEnd = transform.position;
-            }
-            
-            RotateSegment(body[lastIndex], frontEnd - ends[lastIndex]);
         }
 
         Vector3 headStart = transform.position;
         Vector3Int nextCell = headCell + direction;
         Vector3 headEnd = GetWorld(nextCell);
 
-        RotateSegment(transform, direction);
-
-        for (int i = 0; i < body.Count; i++)
+        if (corgiSprites != null)
         {
-            Vector3 movement = ends[i] - starts[i];
-
-            if (movement != Vector3.zero)
-            {
-                RotateSegment(body[i], movement);
-            }
+            corgiSprites.RotateSegment(transform, direction);
         }
 
         yield return AnimateMovement(
@@ -234,6 +220,11 @@ public class Movement : MonoBehaviour
         }
         
         headCell = nextCell;
+
+        if (corgiSprites != null)
+        {
+            corgiSprites.RefreshSprites(transform, headCell, bodyCells, body);
+        }
 
         if (willGrow)
         {
@@ -434,38 +425,6 @@ public class Movement : MonoBehaviour
     Vector3 GetWorld(Vector3Int cell)
     {
         return grid.GetCellCenterWorld(cell);
-    }
-
-    void RotateSegment(Transform segment, Vector3 movement)
-    {
-        SpriteRenderer sprite =
-            segment.GetComponent<SpriteRenderer>();
-
-        if (sprite == null)
-        {
-            return;
-        }
-
-        if (movement.x < 0)
-        {
-            segment.rotation = Quaternion.identity;
-            sprite.flipX = true;
-        }
-        else if (movement.x > 0)
-        {
-            segment.rotation = Quaternion.identity;
-            sprite.flipX = false;
-        }
-        else if (movement.y > 0)
-        {
-            segment.rotation = Quaternion.Euler(0, 0, 90);
-            sprite.flipX = false;
-        }
-        else if (movement.y < 0)
-        {
-            segment.rotation = Quaternion.Euler(0, 0, -90);
-            sprite.flipX = false;
-        }
     }
 
     void ResetLevel()
