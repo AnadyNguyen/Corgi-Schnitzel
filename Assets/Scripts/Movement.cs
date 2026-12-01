@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.Tilemaps;
 using UnityEngine.SceneManagement;
 
-public class SnakeMovement : MonoBehaviour
+public class Movement : MonoBehaviour
 {
     public float moveDuration = 0.12f;
     public float gravityDuration = 0.10f;
