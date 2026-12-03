@@ -1,72 +1,50 @@
-
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Tilemaps;
+using UnityEngine.SceneManagement;
 
-public class SnakeMovement : MonoBehaviour
+public class Movement : MonoBehaviour
 {
-    public float moveSpeed = GameParameters.SnakeMoveSpeed;
+    public float moveDuration = GameParameters.CorgiMoveDuration;
+    public float gravityDuration = GameParameters.CorgiGravityDuration;
+
     public Grid grid;
+    public Tilemap solidGround;
+    public CorgiSprites corgiSprites;
 
     public Transform bodyPrefab;
     public Transform startingBody;
     public Transform tail;
-    public Transform treatPrefab;
 
-    public Vector2 bottomLeft = new Vector2(-8, -4);
-    public Vector2 topRight = new Vector2(8, 4);
-
-    private Vector2Int direction = Vector2Int.right;
-    private Vector2Int nextDirection = Vector2Int.right;
-
-    private Vector2Int headCell;
-    private Vector2Int treatCell;
-
-    private Vector2Int minCell;
-    private Vector2Int maxCell;
-
-    private float timer = 0f;
-    private bool isDead = false;
-
-    private Transform currentTreat;
+    public Vector2 bottomLeft = new Vector2(-10, -5);
+    public Vector2 topRight = new Vector2(9, 4);
 
     private List<Transform> body = new List<Transform>();
-    private List<Vector2Int> bodyCells = new List<Vector2Int>();
+    private List<Vector3Int> bodyCells = new List<Vector3Int>();
 
-    private List<Vector3> startPositions = new List<Vector3>();
-    private List<Vector3> targetPositions = new List<Vector3>();
+    private Vector3Int headCell;
+    private Vector3Int minCell;
+    private Vector3Int maxCell;
 
-    private Vector3 headStart;
-    private Vector3 headTarget;
+    private bool isMoving = false;
+    private bool isResetting = false;
 
-    Vector2Int GetCell(Vector3 position)
-    {
-        Vector3Int cell = grid.WorldToCell(position);
-        return new Vector2Int(cell.x, cell.y);
-    }
-
-    Vector3 GetWorld(Vector2Int cell)
-    {
-        return grid.GetCellCenterWorld(
-            new Vector3Int(cell.x, cell.y, 0)
-        );
-    }
+    private int pendingGrowth;
 
     void Start()
     {
-        if (grid == null)
+        if (grid == null || solidGround == null)
         {
-            Debug.LogError("Assign the Grid in the Inspector!");
+            Debug.LogError("Assign Grid and Solid Ground!");
             enabled = false;
             return;
         }
 
-        Vector2Int corner1 = GetCell(bottomLeft);
-        Vector2Int corner2 = GetCell(topRight);
+        minCell = grid.WorldToCell(bottomLeft);
+        maxCell = grid.WorldToCell(topRight);
 
-        minCell = Vector2Int.Min(corner1, corner2);
-        maxCell = Vector2Int.Max(corner1, corner2);
-
-        headCell = GetCell(transform.position);
+        headCell = grid.WorldToCell(transform.position);
         transform.position = GetWorld(headCell);
 
         if (startingBody != null)
@@ -79,356 +57,387 @@ public class SnakeMovement : MonoBehaviour
             body.Add(tail);
         }
 
-        foreach (Transform segment in body)
+        for (int i = 0; i < body.Count; i++)
         {
-            Vector2Int cell = GetCell(segment.position);
+            Vector3Int cell =
+                headCell + Vector3Int.left * (i + 1);
+
             bodyCells.Add(cell);
-            segment.position = GetWorld(cell);
+            body[i].position = GetWorld(cell);
         }
-
-        headStart = transform.position;
-        headTarget = transform.position;
-
-        if (treatPrefab != null)
+        
+        if (corgiSprites != null)
         {
-            currentTreat = Instantiate(treatPrefab);
-            SpawnTreat();
+            corgiSprites.RefreshSprites(transform, headCell, bodyCells, body);
         }
-
-        MoveSnake();
+        
+        StartCoroutine(InitialGravity());
     }
 
     void Update()
     {
-        if (isDead)
+        if (isMoving || isResetting)
         {
             return;
         }
+
+        Vector3Int direction = Vector3Int.zero;
 
         if (Input.GetKeyDown(KeyCode.W) ||
             Input.GetKeyDown(KeyCode.UpArrow))
         {
-            if (direction != Vector2Int.down)
-                nextDirection = Vector2Int.up;
+            direction = Vector3Int.up;
         }
         else if (Input.GetKeyDown(KeyCode.S) ||
                  Input.GetKeyDown(KeyCode.DownArrow))
         {
-            if (direction != Vector2Int.up)
-                nextDirection = Vector2Int.down;
+            direction = Vector3Int.down;
         }
         else if (Input.GetKeyDown(KeyCode.A) ||
                  Input.GetKeyDown(KeyCode.LeftArrow))
         {
-            if (direction != Vector2Int.right)
-                nextDirection = Vector2Int.left;
+            direction = Vector3Int.left;
         }
         else if (Input.GetKeyDown(KeyCode.D) ||
                  Input.GetKeyDown(KeyCode.RightArrow))
         {
-            if (direction != Vector2Int.left)
-                nextDirection = Vector2Int.right;
+            direction = Vector3Int.right;
         }
 
-        timer += Time.deltaTime;
-
-        if (timer >= moveSpeed)
+        if (direction != Vector3Int.zero)
         {
-            transform.position = headTarget;
-
-            for (int i = 0; i < body.Count; i++)
-            {
-                body[i].position = targetPositions[i];
-            }
-
-            timer -= moveSpeed;
-            MoveSnake();
-        }
-
-        float t = Mathf.Clamp01(timer / moveSpeed);
-
-        if (Vector3.Distance(headStart, headTarget) > 1.5f)
-        {
-            transform.position = headTarget;
-        }
-        else
-        {
-            transform.position = Vector3.Lerp(
-                headStart, headTarget, t
-            );
-        }
-
-        for (int i = 0; i < body.Count; i++)
-        {
-            if (Vector3.Distance(
-                startPositions[i],
-                targetPositions[i]) > 1.5f)
-            {
-                body[i].position = targetPositions[i];
-            }
-            else
-            {
-                body[i].position = Vector3.Lerp(
-                    startPositions[i],
-                    targetPositions[i],
-                    t
-                );
-            }
+            TryMove(direction);
         }
     }
 
-    void MoveSnake()
+    void TryMove(Vector3Int direction)
     {
-        if (isDead)
+        Vector3Int nextCell = headCell + direction;
+
+        if (!InsideMap(nextCell))
+        {
             return;
+        }
 
-        direction = nextDirection;
+        if (solidGround.HasTile(nextCell))
+        {
+            return;
+        }
 
-        Vector2Int newHead = headCell + direction;
+        Treat collectedTreat = FindTreat(nextCell);
 
-        if (newHead.x > maxCell.x)
-            newHead.x = minCell.x;
-        else if (newHead.x < minCell.x)
-            newHead.x = maxCell.x;
+        bool willGrow = bodyPrefab != null &&
+                        (collectedTreat != null || pendingGrowth > 0);
 
-        if (newHead.y > maxCell.y)
-            newHead.y = minCell.y;
-        else if (newHead.y < minCell.y)
-            newHead.y = maxCell.y;
+        int collisionLimit = bodyCells.Count;
 
-        bool collected = currentTreat != null &&
-                         currentTreat.gameObject.activeSelf &&
-                         newHead == treatCell;
-
-        int collisionLimit = collected
-            ? bodyCells.Count
-            : bodyCells.Count - 1;
+        if (!willGrow && collisionLimit > 0)
+        {
+            collisionLimit--;
+        }
 
         for (int i = 0; i < collisionLimit; i++)
         {
-            if (newHead == bodyCells[i])
+            if (bodyCells[i] == nextCell)
             {
-                Die();
                 return;
             }
         }
 
-        Vector2Int oldHead = headCell;
-        List<Vector2Int> oldCells =
-            new List<Vector2Int>(bodyCells);
+        StartCoroutine(MoveRoutine(direction, collectedTreat, willGrow));
+    }
 
-        headStart = GetWorld(headCell);
-        headCell = newHead;
-        headTarget = GetWorld(headCell);
+    IEnumerator MoveRoutine(Vector3Int direction, Treat collectedTreat, bool willGrow)
+    {
+        isMoving = true;
+
+        bool keepLastSegmentStill = willGrow && body.Count > 0;
+        Vector3Int lastCellBeforeMove = headCell;
+
+        if (willGrow)
+        {
+            int newIndex = Mathf.Max(0, body.Count - 1);
+
+            if (keepLastSegmentStill)
+            {
+                lastCellBeforeMove = bodyCells[bodyCells.Count - 1];
+            }
+            
+            Transform newSegment = Instantiate(bodyPrefab, GetWorld(lastCellBeforeMove), Quaternion.identity);
+            
+            body.Insert(newIndex, newSegment);
+            bodyCells.Insert(newIndex, lastCellBeforeMove);
+        }
+
+        Vector3[] starts = new Vector3[body.Count];
+        Vector3[] ends = new Vector3[body.Count];
+
+        Vector3 previous = transform.position;
+
+        for (int i = 0; i < body.Count; i++)
+        {
+            starts[i] = body[i].position;
+            ends[i] = previous;
+            previous = starts[i];
+        }
+
+        if (keepLastSegmentStill)
+        {
+            int lastIndex = body.Count - 1;
+            ends[lastIndex] = starts[lastIndex];
+        }
+
+        Vector3 headStart = transform.position;
+        Vector3Int nextCell = headCell + direction;
+        Vector3 headEnd = GetWorld(nextCell);
+
+        if (corgiSprites != null)
+        {
+            corgiSprites.RotateSegment(transform, direction);
+        }
+
+        yield return AnimateMovement(
+            headStart,
+            headEnd,
+            starts,
+            ends,
+            moveDuration
+        );
 
         for (int i = bodyCells.Count - 1; i > 0; i--)
         {
-            bodyCells[i] = oldCells[i - 1];
+            bodyCells[i] = bodyCells[i - 1];
         }
 
         if (bodyCells.Count > 0)
         {
-            bodyCells[0] = oldHead;
+            bodyCells[0] = headCell;
         }
 
-        if (collected && bodyPrefab != null)
+        if (keepLastSegmentStill)
         {
-            GrowSegment(oldCells, oldHead);
+            bodyCells[bodyCells.Count - 1] = lastCellBeforeMove;
+        }
+        
+        headCell = nextCell;
+
+        if (corgiSprites != null)
+        {
+            corgiSprites.RefreshSprites(transform, headCell, bodyCells, body);
         }
 
-        startPositions.Clear();
-        targetPositions.Clear();
-
-        for (int i = 0; i < body.Count; i++)
+        if (willGrow)
         {
-            startPositions.Add(body[i].position);
-            targetPositions.Add(GetWorld(bodyCells[i]));
-        }
-
-        RotateSegment(transform, direction);
-
-        for (int i = 0; i < body.Count; i++)
-        {
-            Vector2Int oldCell = i < oldCells.Count
-                ? oldCells[i]
-                : bodyCells[i];
-
-            if (collected && bodyPrefab != null &&
-                i >= body.Count - 2)
+            if (collectedTreat != null)
             {
-                if (i == body.Count - 1)
-                    oldCell = oldCells[oldCells.Count - 1];
-                else
-                    oldCell = bodyCells[i];
+                Destroy(collectedTreat.gameObject);
+                Debug.Log("Treat collected!");
+            }
+            else
+            {
+                pendingGrowth--;
+            }
+        }
+
+        yield return ApplyGravity();
+
+        isMoving = false;
+    }
+
+    IEnumerator InitialGravity()
+    {
+        isMoving = true;
+        yield return ApplyGravity();
+        isMoving = false;
+    }
+
+    IEnumerator ApplyGravity()
+    {
+        while (!HasSupport() && !isResetting)
+        {
+            if (EntireCorgiBelowMap())
+            {
+                ResetLevel();
+                yield break;
             }
 
-            Vector2Int movement = GetMovementDirection(
-                oldCell, bodyCells[i]
+            Vector3 headStart = transform.position;
+            Vector3Int nextHead = headCell + Vector3Int.down;
+            Vector3 headEnd = GetWorld(nextHead);
+
+            Vector3[] starts = new Vector3[body.Count];
+            Vector3[] ends = new Vector3[body.Count];
+
+            for (int i = 0; i < body.Count; i++)
+            {
+                starts[i] = body[i].position;
+                ends[i] = GetWorld(
+                    bodyCells[i] + Vector3Int.down
+                );
+            }
+
+            yield return AnimateMovement(
+                headStart,
+                headEnd,
+                starts,
+                ends,
+                gravityDuration
             );
 
-            if (movement != Vector2Int.zero)
+            headCell = nextHead;
+
+            for (int i = 0; i < bodyCells.Count; i++)
             {
-                RotateSegment(body[i], movement);
+                bodyCells[i] += Vector3Int.down;
+            }
+
+            Treat collectedTreat = FindTreat(headCell);
+
+            if (collectedTreat != null && bodyPrefab != null)
+            {
+                pendingGrowth++;
+                Destroy(collectedTreat.gameObject);
+                Debug.Log("Treat collected!");
             }
         }
 
-        if (collected)
+        if (!isResetting && EntireCorgiBelowMap())
         {
-            Debug.Log("Treat collected!");
-
-            if (bodyPrefab != null)
-                SpawnTreat();
-            else
-                Debug.LogWarning("Assign Body Prefab to enable growth.");
+            ResetLevel();
         }
     }
 
-    Vector2Int GetMovementDirection(
-        Vector2Int from, Vector2Int to)
+    bool EntireCorgiBelowMap()
     {
-        if (from == to)
-            return Vector2Int.zero;
-
-        if (from.x == maxCell.x && to.x == minCell.x)
-            return Vector2Int.right;
-
-        if (from.x == minCell.x && to.x == maxCell.x)
-            return Vector2Int.left;
-
-        if (from.y == maxCell.y && to.y == minCell.y)
-            return Vector2Int.up;
-
-        if (from.y == minCell.y && to.y == maxCell.y)
-            return Vector2Int.down;
-
-        Vector2Int delta = to - from;
-
-        return new Vector2Int(
-            (int)Mathf.Sign(delta.x) * (delta.x != 0 ? 1 : 0),
-            (int)Mathf.Sign(delta.y) * (delta.y != 0 ? 1 : 0)
-        );
-    }
-
-    void GrowSegment(
-        List<Vector2Int> oldCells,
-        Vector2Int oldHead)
-    {
-        int count = oldCells.Count;
-
-        int insertIndex = count > 0 ? count - 1 : 0;
-
-        Vector2Int newBodyCell = count > 1
-            ? oldCells[count - 2]
-            : oldHead;
-
-        Transform segment = Instantiate(
-            bodyPrefab,
-            GetWorld(newBodyCell),
-            Quaternion.identity
-        );
-
-        body.Insert(insertIndex, segment);
-        bodyCells.Insert(insertIndex, newBodyCell);
-
-        if (count > 0)
+        if (headCell.y >= minCell.y)
         {
-            bodyCells[bodyCells.Count - 1] =
-                oldCells[count - 1];
+            return false;
         }
-    }
 
-    void SpawnTreat()
-    {
-        if (currentTreat == null)
-            return;
-
-        List<Vector2Int> available =
-            new List<Vector2Int>();
-
-        for (int x = minCell.x; x <= maxCell.x; x++)
+        foreach (Vector3Int cell in bodyCells)
         {
-            for (int y = minCell.y; y <= maxCell.y; y++)
+            if (cell.y >= minCell.y)
             {
-                Vector2Int cell = new Vector2Int(x, y);
-
-                if (cell == headCell)
-                    continue;
-
-                if (bodyCells.Contains(cell))
-                    continue;
-
-                available.Add(cell);
+                return false;
             }
         }
 
-        if (available.Count == 0)
-        {
-            currentTreat.gameObject.SetActive(false);
-            Debug.Log("YOU WIN!");
-            return;
-        }
-
-        int random = Random.Range(0, available.Count);
-
-        treatCell = available[random];
-        currentTreat.position = GetWorld(treatCell);
-        currentTreat.gameObject.SetActive(true);
+        return true;
     }
 
-    void RotateSegment(
-        Transform segment, Vector2Int moveDirection)
+    bool HasSupport()
     {
-        SpriteRenderer sprite =
-            segment.GetComponent<SpriteRenderer>();
+        if (IsSupportingCell(headCell + Vector3Int.down))
+        {
+            return true;
+        }
 
-        if (sprite == null)
-            return;
+        foreach (Vector3Int cell in bodyCells)
+        {
+            if (IsSupportingCell(cell + Vector3Int.down))
+            {
+                return true;
+            }
+        }
 
-        if (moveDirection.x < 0)
-        {
-            segment.rotation = Quaternion.identity;
-            sprite.flipX = true;
-        }
-        else if (moveDirection.x > 0)
-        {
-            segment.rotation = Quaternion.identity;
-            sprite.flipX = false;
-        }
-        else if (moveDirection.y > 0)
-        {
-            segment.rotation = Quaternion.Euler(0, 0, 90);
-            sprite.flipX = false;
-        }
-        else if (moveDirection.y < 0)
-        {
-            segment.rotation = Quaternion.Euler(0, 0, -90);
-            sprite.flipX = false;
-        }
+        return false;
     }
 
-    public void Grow()
+    bool IsSupportingCell(Vector3Int cell)
     {
-        if (isDead || bodyPrefab == null)
-            return;
+        if (solidGround.HasTile(cell))
+        {
+            return true;
+        }
 
-        GrowSegment(
-            new List<Vector2Int>(bodyCells),
-            headCell
+        if (FindTreat(cell) != null)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    bool InsideMap(Vector3Int cell)
+    {
+        return cell.x >= minCell.x &&
+               cell.x <= maxCell.x &&
+               cell.y >= minCell.y &&
+               cell.y <= maxCell.y;
+    }
+
+    Treat FindTreat(Vector3Int cell)
+    {
+        Treat[] treats = FindObjectsByType<Treat>(
+            FindObjectsSortMode.None
         );
 
-        startPositions.Clear();
-        targetPositions.Clear();
+        foreach (Treat treat in treats)
+        {
+            if (grid.WorldToCell(treat.transform.position) == cell)
+            {
+                return treat;
+            }
+        }
+
+        return null;
+    }
+
+    IEnumerator AnimateMovement(
+        Vector3 headStart,
+        Vector3 headEnd,
+        Vector3[] starts,
+        Vector3[] ends,
+        float duration)
+    {
+        duration = Mathf.Max(0.01f, duration);
+        float elapsed = 0f;
+
+        while (elapsed < duration)
+        {
+            elapsed += Time.deltaTime;
+
+            float t = Mathf.Clamp01(elapsed / duration);
+            t = Mathf.SmoothStep(0f, 1f, t);
+
+            transform.position = Vector3.Lerp(
+                headStart, headEnd, t
+            );
+
+            for (int i = 0; i < body.Count; i++)
+            {
+                body[i].position = Vector3.Lerp(
+                    starts[i], ends[i], t
+                );
+            }
+
+            yield return null;
+        }
+
+        transform.position = headEnd;
 
         for (int i = 0; i < body.Count; i++)
         {
-            startPositions.Add(body[i].position);
-            targetPositions.Add(GetWorld(bodyCells[i]));
+            body[i].position = ends[i];
         }
     }
 
-    void Die()
+    Vector3 GetWorld(Vector3Int cell)
     {
-        isDead = true;
-        Debug.Log("GAME OVER!");
+        return grid.GetCellCenterWorld(cell);
+    }
+
+    void ResetLevel()
+    {
+        if (isResetting)
+        {
+            return;
+        }
+
+        isResetting = true;
+
+        SceneManager.LoadScene(
+            SceneManager.GetActiveScene().buildIndex
+        );
     }
 }
