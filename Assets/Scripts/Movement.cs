@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Tilemaps;
 using UnityEngine.SceneManagement;
 
 public class Movement : MonoBehaviour
@@ -9,23 +8,19 @@ public class Movement : MonoBehaviour
     public float moveDuration = GameParameters.CorgiMoveDuration;
     public float gravityDuration = GameParameters.CorgiGravityDuration;
 
-    public Grid grid;
-    public Tilemap solidGround;
+    public LevelGrid levelGrid;
     public CorgiSprites corgiSprites;
 
     public Transform bodyPrefab;
     public Transform startingBody;
     public Transform tail;
 
-    public Vector2 bottomLeft = new Vector2(-10, -5);
-    public Vector2 topRight = new Vector2(9, 4);
-
     private List<Transform> body = new List<Transform>();
     private List<Vector3Int> bodyCells = new List<Vector3Int>();
 
+    private readonly KeyboardInput keyboardInput = new KeyboardInput();
+
     private Vector3Int headCell;
-    private Vector3Int minCell;
-    private Vector3Int maxCell;
 
     private bool isMoving = false;
     private bool isResetting = false;
@@ -34,18 +29,15 @@ public class Movement : MonoBehaviour
 
     void Start()
     {
-        if (grid == null || solidGround == null)
+        if (levelGrid == null || levelGrid.grid == null || levelGrid.solidGround == null)
         {
-            Debug.LogError("Assign Grid and Solid Ground!");
+            Debug.LogError("Assign Level Grid, Grid, and Solid Ground!", this);
             enabled = false;
             return;
         }
 
-        minCell = grid.WorldToCell(bottomLeft);
-        maxCell = grid.WorldToCell(topRight);
-
-        headCell = grid.WorldToCell(transform.position);
-        transform.position = GetWorld(headCell);
+        headCell = levelGrid.grid.WorldToCell(transform.position);
+        transform.position = levelGrid.GetWorld(headCell);
 
         if (startingBody != null)
         {
@@ -63,7 +55,7 @@ public class Movement : MonoBehaviour
                 headCell + Vector3Int.left * (i + 1);
 
             bodyCells.Add(cell);
-            body[i].position = GetWorld(cell);
+            body[i].position = levelGrid.GetWorld(cell);
         }
         
         if (corgiSprites != null)
@@ -81,28 +73,7 @@ public class Movement : MonoBehaviour
             return;
         }
 
-        Vector3Int direction = Vector3Int.zero;
-
-        if (Input.GetKeyDown(KeyCode.W) ||
-            Input.GetKeyDown(KeyCode.UpArrow))
-        {
-            direction = Vector3Int.up;
-        }
-        else if (Input.GetKeyDown(KeyCode.S) ||
-                 Input.GetKeyDown(KeyCode.DownArrow))
-        {
-            direction = Vector3Int.down;
-        }
-        else if (Input.GetKeyDown(KeyCode.A) ||
-                 Input.GetKeyDown(KeyCode.LeftArrow))
-        {
-            direction = Vector3Int.left;
-        }
-        else if (Input.GetKeyDown(KeyCode.D) ||
-                 Input.GetKeyDown(KeyCode.RightArrow))
-        {
-            direction = Vector3Int.right;
-        }
+        Vector3Int direction = keyboardInput.ReadDirection();
 
         if (direction != Vector3Int.zero)
         {
@@ -114,17 +85,17 @@ public class Movement : MonoBehaviour
     {
         Vector3Int nextCell = headCell + direction;
 
-        if (!InsideMap(nextCell))
+        if (!levelGrid.InsideMap(nextCell))
         {
             return;
         }
 
-        if (solidGround.HasTile(nextCell))
+        if (levelGrid.solidGround.HasTile(nextCell))
         {
             return;
         }
 
-        Treat collectedTreat = FindTreat(nextCell);
+        Treat collectedTreat = levelGrid.FindTreat(nextCell);
 
         bool willGrow = bodyPrefab != null &&
                         (collectedTreat != null || pendingGrowth > 0);
@@ -163,7 +134,7 @@ public class Movement : MonoBehaviour
                 lastCellBeforeMove = bodyCells[bodyCells.Count - 1];
             }
             
-            Transform newSegment = Instantiate(bodyPrefab, GetWorld(lastCellBeforeMove), Quaternion.identity);
+            Transform newSegment = Instantiate(bodyPrefab, levelGrid.GetWorld(lastCellBeforeMove), Quaternion.identity);
             
             body.Insert(newIndex, newSegment);
             bodyCells.Insert(newIndex, lastCellBeforeMove);
@@ -189,7 +160,7 @@ public class Movement : MonoBehaviour
 
         Vector3 headStart = transform.position;
         Vector3Int nextCell = headCell + direction;
-        Vector3 headEnd = GetWorld(nextCell);
+        Vector3 headEnd = levelGrid.GetWorld(nextCell);
 
         if (corgiSprites != null)
         {
@@ -263,7 +234,7 @@ public class Movement : MonoBehaviour
 
             Vector3 headStart = transform.position;
             Vector3Int nextHead = headCell + Vector3Int.down;
-            Vector3 headEnd = GetWorld(nextHead);
+            Vector3 headEnd = levelGrid.GetWorld(nextHead);
 
             Vector3[] starts = new Vector3[body.Count];
             Vector3[] ends = new Vector3[body.Count];
@@ -271,7 +242,7 @@ public class Movement : MonoBehaviour
             for (int i = 0; i < body.Count; i++)
             {
                 starts[i] = body[i].position;
-                ends[i] = GetWorld(
+                ends[i] = levelGrid.GetWorld(
                     bodyCells[i] + Vector3Int.down
                 );
             }
@@ -291,7 +262,7 @@ public class Movement : MonoBehaviour
                 bodyCells[i] += Vector3Int.down;
             }
 
-            Treat collectedTreat = FindTreat(headCell);
+            Treat collectedTreat = levelGrid.FindTreat(headCell);
 
             if (collectedTreat != null && bodyPrefab != null)
             {
@@ -309,14 +280,14 @@ public class Movement : MonoBehaviour
 
     bool EntireCorgiBelowMap()
     {
-        if (headCell.y >= minCell.y)
+        if (headCell.y >= levelGrid.MinCellY)
         {
             return false;
         }
 
         foreach (Vector3Int cell in bodyCells)
         {
-            if (cell.y >= minCell.y)
+            if (cell.y >= levelGrid.MinCellY)
             {
                 return false;
             }
@@ -327,60 +298,20 @@ public class Movement : MonoBehaviour
 
     bool HasSupport()
     {
-        if (IsSupportingCell(headCell + Vector3Int.down))
+        if (levelGrid.IsSupportingCell(headCell + Vector3Int.down))
         {
             return true;
         }
 
         foreach (Vector3Int cell in bodyCells)
         {
-            if (IsSupportingCell(cell + Vector3Int.down))
+            if (levelGrid.IsSupportingCell(cell + Vector3Int.down))
             {
                 return true;
             }
         }
 
         return false;
-    }
-
-    bool IsSupportingCell(Vector3Int cell)
-    {
-        if (solidGround.HasTile(cell))
-        {
-            return true;
-        }
-
-        if (FindTreat(cell) != null)
-        {
-            return true;
-        }
-
-        return false;
-    }
-
-    bool InsideMap(Vector3Int cell)
-    {
-        return cell.x >= minCell.x &&
-               cell.x <= maxCell.x &&
-               cell.y >= minCell.y &&
-               cell.y <= maxCell.y;
-    }
-
-    Treat FindTreat(Vector3Int cell)
-    {
-        Treat[] treats = FindObjectsByType<Treat>(
-            FindObjectsSortMode.None
-        );
-
-        foreach (Treat treat in treats)
-        {
-            if (grid.WorldToCell(treat.transform.position) == cell)
-            {
-                return treat;
-            }
-        }
-
-        return null;
     }
 
     IEnumerator AnimateMovement(
@@ -420,11 +351,6 @@ public class Movement : MonoBehaviour
         {
             body[i].position = ends[i];
         }
-    }
-
-    Vector3 GetWorld(Vector3Int cell)
-    {
-        return grid.GetCellCenterWorld(cell);
     }
 
     void ResetLevel()
