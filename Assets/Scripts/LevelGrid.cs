@@ -6,9 +6,6 @@ public class LevelGrid : MonoBehaviour
     public Grid grid;
     public Tilemap solidGround;
 
-    public Vector2 bottomLeft = new Vector2(-10, -5);
-    public Vector2 topRight = new Vector2(9, 4);
-
     private Vector3Int minCell;
     private Vector3Int maxCell;
 
@@ -18,8 +15,8 @@ public class LevelGrid : MonoBehaviour
     {
         if (grid != null)
         {
-            minCell = grid.WorldToCell(bottomLeft);
-            maxCell = grid.WorldToCell(topRight);
+            minCell = grid.WorldToCell(GameParameters.MapBottomLeft);
+            maxCell = grid.WorldToCell(GameParameters.MapTopRight);
         }
     }
 

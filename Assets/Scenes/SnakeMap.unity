@@ -149,8 +149,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 370450f9c3b5a4075b1ac9bb997c9da9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Movement
-  moveDuration: 0.12
-  gravityDuration: 0.1
   levelGrid: {fileID: 1135680291}
   corgiSprites: {fileID: 634420548}
   bodyPrefab: {fileID: 6512366648907484661, guid: 299bd9965d12a4e97818130672f9358b, type: 3}
@@ -550,8 +548,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::LevelGrid
   grid: {fileID: 1135680289}
   solidGround: {fileID: 1552686137}
-  bottomLeft: {x: -10, y: -5}
-  topRight: {x: 9, y: 4}
 --- !u!1 &1142955939
 GameObject:
   m_ObjectHideFlags: 0
