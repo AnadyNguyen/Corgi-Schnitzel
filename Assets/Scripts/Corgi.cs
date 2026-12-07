@@ -1,0 +1,160 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+public class Corgi
+{
+    private readonly Transform head;
+    private readonly Transform bodyPrefab;
+    private readonly List<Transform> body = new List<Transform>();
+    private readonly List<Vector3Int> bodyCells = new List<Vector3Int>();
+
+    private int pendingGrowth;
+
+    public Vector3Int HeadCell { get; private set; }
+    public IReadOnlyList<Transform> Body => body;
+    public IReadOnlyList<Vector3Int> BodyCells => bodyCells;
+    public int Size => body.Count + 1;
+    public bool IsDead { get; private set; }
+
+    public Corgi(Transform head, Transform bodyPrefab, Transform startingBody, Transform tail, LevelGrid levelGrid)
+    {
+        this.head = head;
+        this.bodyPrefab = bodyPrefab;
+        HeadCell = levelGrid.grid.WorldToCell(head.position);
+        head.position = levelGrid.GetWorld(HeadCell);
+
+        if (startingBody != null)
+        {
+            body.Add(startingBody);
+        }
+
+        if (tail != null)
+        {
+            body.Add(tail);
+        }
+
+        for (int i = 0; i < body.Count; i++)
+        {
+            Vector3Int cell = HeadCell + GameParameters.StartingBodyDirection * (i + 1);
+            bodyCells.Add(cell);
+            body[i].position = levelGrid.GetWorld(cell);
+        }
+    }
+
+    public bool WillGrow(Treat treat)
+    {
+        return bodyPrefab != null && (treat != null || pendingGrowth > 0);
+    }
+
+    public bool Occupies(Vector3Int cell, bool willGrow)
+    {
+        int collisionLimit = bodyCells.Count;
+        if (!willGrow && collisionLimit > 0)
+        {
+            collisionLimit--;
+        }
+
+        for (int i = 0; i < collisionLimit; i++)
+        {
+            if (bodyCells[i] == cell)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public Vector3Int PrepareMove(bool willGrow, LevelGrid levelGrid)
+    {
+        Vector3Int lastCell = HeadCell;
+        if (!willGrow)
+        {
+            return lastCell;
+        }
+
+        bool keepLastSegmentStill = body.Count > 0;
+        if (keepLastSegmentStill)
+        {
+            lastCell = bodyCells[bodyCells.Count - 1];
+        }
+
+        Transform segment = Object.Instantiate(bodyPrefab, levelGrid.GetWorld(lastCell), Quaternion.identity);
+        int newIndex = Mathf.Max(0, body.Count - 1);
+        body.Insert(newIndex, segment);
+        bodyCells.Insert(newIndex, lastCell);
+        return lastCell;
+    }
+
+    public void FinishMove(Vector3Int nextCell, bool keepLastSegmentStill, Vector3Int lastCell)
+    {
+        for (int i = bodyCells.Count - 1; i > 0; i--)
+        {
+            bodyCells[i] = bodyCells[i - 1];
+        }
+
+        if (bodyCells.Count > 0)
+        {
+            bodyCells[0] = HeadCell;
+        }
+
+        if (keepLastSegmentStill)
+        {
+            bodyCells[bodyCells.Count - 1] = lastCell;
+        }
+
+        HeadCell = nextCell;
+    }
+
+    public void FallOneCell()
+    {
+        HeadCell += GameParameters.GravityDirection;
+        for (int i = 0; i < bodyCells.Count; i++)
+        {
+            bodyCells[i] += GameParameters.GravityDirection;
+        }
+    }
+
+    public void QueueGrowth()
+    {
+        if (bodyPrefab != null)
+        {
+            pendingGrowth++;
+        }
+    }
+
+    public void UsePendingGrowth()
+    {
+        pendingGrowth--;
+    }
+
+    public bool EntirelyBelow(int minimumY)
+    {
+        if (HeadCell.y >= minimumY)
+        {
+            return false;
+        }
+
+        foreach (Vector3Int cell in bodyCells)
+        {
+            if (cell.y >= minimumY)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public void Die()
+    {
+        if (IsDead)
+        {
+            return;
+        }
+
+        IsDead = true;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+}

@@ -148,17 +148,12 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 370450f9c3b5a4075b1ac9bb997c9da9, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SnakeMovement
-  moveDuration: 0.12
-  gravityDuration: 0.1
-  grid: {fileID: 1135680289}
-  solidGround: {fileID: 1552686137}
+  m_EditorClassIdentifier: Assembly-CSharp::Movement
+  levelGrid: {fileID: 1135680291}
   corgiSprites: {fileID: 634420548}
   bodyPrefab: {fileID: 6512366648907484661, guid: 299bd9965d12a4e97818130672f9358b, type: 3}
   startingBody: {fileID: 503107072}
   tail: {fileID: 1680906509}
-  bottomLeft: {x: -10, y: -5}
-  topRight: {x: 9, y: 4}
 --- !u!212 &150110959
 SpriteRenderer:
   serializedVersion: 3
@@ -500,6 +495,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1135680290}
   - component: {fileID: 1135680289}
+  - component: {fileID: 1135680291}
   m_Layer: 0
   m_Name: Grid
   m_TagString: Untagged
@@ -538,6 +534,20 @@ Transform:
   - {fileID: 1341145624}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1135680291
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1135680288}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7c10043764d1142a088ac9398f9d7a1d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LevelGrid
+  grid: {fileID: 1135680289}
+  solidGround: {fileID: 1552686137}
 --- !u!1 &1142955939
 GameObject:
   m_ObjectHideFlags: 0
