@@ -1,3 +1,4 @@
+
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -6,8 +7,12 @@ public class Corgi
 {
     private readonly Transform head;
     private readonly Transform bodyPrefab;
-    private readonly List<Transform> body = new List<Transform>();
-    private readonly List<Vector3Int> bodyCells = new List<Vector3Int>();
+
+    private readonly List<Transform> body =
+        new List<Transform>();
+
+    private readonly List<Vector3Int> bodyCells =
+        new List<Vector3Int>();
 
     private int pendingGrowth;
 
@@ -17,10 +22,16 @@ public class Corgi
     public int Size => body.Count + 1;
     public bool IsDead { get; private set; }
 
-    public Corgi(Transform head, Transform bodyPrefab, Transform startingBody, Transform tail, LevelGrid levelGrid)
+    public Corgi(
+        Transform head,
+        Transform bodyPrefab,
+        Transform startingBody,
+        Transform tail,
+        LevelGrid levelGrid)
     {
         this.head = head;
         this.bodyPrefab = bodyPrefab;
+
         HeadCell = levelGrid.grid.WorldToCell(head.position);
         head.position = levelGrid.GetWorld(HeadCell);
 
@@ -36,7 +47,10 @@ public class Corgi
 
         for (int i = 0; i < body.Count; i++)
         {
-            Vector3Int cell = HeadCell + GameParameters.StartingBodyDirection * (i + 1);
+            Vector3Int cell =
+                HeadCell +
+                GameParameters.StartingBodyDirection * (i + 1);
+
             bodyCells.Add(cell);
             body[i].position = levelGrid.GetWorld(cell);
         }
@@ -44,12 +58,14 @@ public class Corgi
 
     public bool WillGrow(Treat treat)
     {
-        return bodyPrefab != null && (treat != null || pendingGrowth > 0);
+        return bodyPrefab != null &&
+               (treat != null || pendingGrowth > 0);
     }
 
     public bool Occupies(Vector3Int cell, bool willGrow)
     {
         int collisionLimit = bodyCells.Count;
+
         if (!willGrow && collisionLimit > 0)
         {
             collisionLimit--;
@@ -66,28 +82,42 @@ public class Corgi
         return false;
     }
 
-    public Vector3Int PrepareMove(bool willGrow, LevelGrid levelGrid)
+    public Vector3Int PrepareMove(
+        bool willGrow,
+        LevelGrid levelGrid)
     {
         Vector3Int lastCell = HeadCell;
+
         if (!willGrow)
         {
             return lastCell;
         }
 
         bool keepLastSegmentStill = body.Count > 0;
+
         if (keepLastSegmentStill)
         {
             lastCell = bodyCells[bodyCells.Count - 1];
         }
 
-        Transform segment = Object.Instantiate(bodyPrefab, levelGrid.GetWorld(lastCell), Quaternion.identity);
+        Transform segment = Object.Instantiate(
+            bodyPrefab,
+            levelGrid.GetWorld(lastCell),
+            Quaternion.identity
+        );
+
         int newIndex = Mathf.Max(0, body.Count - 1);
+
         body.Insert(newIndex, segment);
         bodyCells.Insert(newIndex, lastCell);
+
         return lastCell;
     }
 
-    public void FinishMove(Vector3Int nextCell, bool keepLastSegmentStill, Vector3Int lastCell)
+    public void FinishMove(
+        Vector3Int nextCell,
+        bool keepLastSegmentStill,
+        Vector3Int lastCell)
     {
         for (int i = bodyCells.Count - 1; i > 0; i--)
         {
@@ -110,6 +140,7 @@ public class Corgi
     public void FallOneCell()
     {
         HeadCell += GameParameters.GravityDirection;
+
         for (int i = 0; i < bodyCells.Count; i++)
         {
             bodyCells[i] += GameParameters.GravityDirection;
@@ -126,7 +157,10 @@ public class Corgi
 
     public void UsePendingGrowth()
     {
-        pendingGrowth--;
+        if (pendingGrowth > 0)
+        {
+            pendingGrowth--;
+        }
     }
 
     public bool EntirelyBelow(int minimumY)
@@ -146,6 +180,80 @@ public class Corgi
 
         return true;
     }
+    
+    public class UndoState
+    {
+        public Vector3Int headCell;
+        public Vector3Int[] segmentCells;
+        public Transform[] segments;
+
+        public Quaternion headRotation;
+        public bool headFlipX;
+        public bool headFlipY;
+
+        public int pendingGrowth;
+    }
+
+    public UndoState CaptureState()
+    {
+        SpriteRenderer sprite =
+            head.GetComponent<SpriteRenderer>();
+
+        return new UndoState
+        {
+            headCell = HeadCell,
+            segmentCells = bodyCells.ToArray(),
+            segments = body.ToArray(),
+            headRotation = head.rotation,
+            headFlipX = sprite != null && sprite.flipX,
+            headFlipY = sprite != null && sprite.flipY,
+            pendingGrowth = pendingGrowth
+        };
+    }
+    
+    public void RestoreState(
+        UndoState state,
+        LevelGrid levelGrid)
+    {
+        HashSet<Transform> original =
+            new HashSet<Transform>(state.segments);
+
+        foreach (Transform segment in body)
+        {
+            if (!original.Contains(segment))
+            {
+                segment.gameObject.SetActive(false);
+                Object.Destroy(segment.gameObject);
+            }
+        }
+
+        body.Clear();
+        body.AddRange(state.segments);
+
+        bodyCells.Clear();
+        bodyCells.AddRange(state.segmentCells);
+
+        HeadCell = state.headCell;
+        pendingGrowth = state.pendingGrowth;
+
+        head.position = levelGrid.GetWorld(HeadCell);
+        head.rotation = state.headRotation;
+
+        SpriteRenderer sprite =
+            head.GetComponent<SpriteRenderer>();
+
+        if (sprite != null)
+        {
+            sprite.flipX = state.headFlipX;
+            sprite.flipY = state.headFlipY;
+        }
+
+        for (int i = 0; i < body.Count; i++)
+        {
+            body[i].position =
+                levelGrid.GetWorld(bodyCells[i]);
+        }
+    }
 
     public void Die()
     {
@@ -155,6 +263,9 @@ public class Corgi
         }
 
         IsDead = true;
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+
+        SceneManager.LoadScene(
+            SceneManager.GetActiveScene().buildIndex
+        );
     }
 }
