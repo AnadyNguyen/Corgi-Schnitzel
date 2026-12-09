@@ -6,6 +6,7 @@ public class Corgi
 {
     private readonly Transform head;
     private readonly Transform bodyPrefab;
+    private readonly Transform tail;
     private readonly List<Transform> body = new List<Transform>();
     private readonly List<Vector3Int> bodyCells = new List<Vector3Int>();
 
@@ -21,17 +22,36 @@ public class Corgi
     {
         this.head = head;
         this.bodyPrefab = bodyPrefab;
+        this.tail = tail;
         HeadCell = levelGrid.grid.WorldToCell(head.position);
         head.position = levelGrid.GetWorld(HeadCell);
 
-        if (startingBody != null)
+        int desiredBodySegments = Mathf.Max(1, GameParameters.StartingCorgiLength) - 1;
+        bool includeTail = tail != null && desiredBodySegments > 0;
+
+        if (startingBody != null && desiredBodySegments > 1)
         {
             body.Add(startingBody);
         }
+        else if (startingBody != null)
+        {
+            startingBody.gameObject.SetActive(false);
+        }
 
-        if (tail != null)
+        if (includeTail)
         {
             body.Add(tail);
+        }
+        else if (tail != null)
+        {
+            tail.gameObject.SetActive(false);
+        }
+
+        while (body.Count < desiredBodySegments && bodyPrefab != null)
+        {
+            Transform segment = Object.Instantiate(bodyPrefab, head.position, Quaternion.identity);
+            int insertionIndex = includeTail ? body.Count - 1 : body.Count;
+            body.Insert(insertionIndex, segment);
         }
 
         for (int i = 0; i < body.Count; i++)
@@ -80,7 +100,17 @@ public class Corgi
             lastCell = bodyCells[bodyCells.Count - 1];
         }
 
-        Transform segment = Object.Instantiate(bodyPrefab, levelGrid.GetWorld(lastCell), Quaternion.identity);
+        Transform segment;
+        if (body.Count == 0 && tail != null)
+        {
+            segment = tail;
+            segment.position = levelGrid.GetWorld(lastCell);
+            segment.gameObject.SetActive(true);
+        }
+        else
+        {
+            segment = Object.Instantiate(bodyPrefab, levelGrid.GetWorld(lastCell), Quaternion.identity);
+        }
         int newIndex = Mathf.Max(0, body.Count - 1);
         body.Insert(newIndex, segment);
         bodyCells.Insert(newIndex, lastCell);
