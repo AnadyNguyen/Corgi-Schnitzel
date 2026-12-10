@@ -17,8 +17,8 @@ public class Movement : MonoBehaviour
 
     public Tilemap dangerWall;
 
-    public float undoDuration = 0.15f;
-    public float landingDuration = 0.22f;
+    public float undoDuration = GameParameters.MovementUndoDuration;
+    public float landingDuration = GameParameters.MovementLandingDuration;
 
     private readonly KeyboardInput keyboardInput =
         new KeyboardInput();

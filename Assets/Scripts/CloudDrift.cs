@@ -3,8 +3,8 @@ using DG.Tweening;
 
 public class CloudDrift : MonoBehaviour
 {
-    public float driftDistance = 0.3f;
-    public float driftDuration = 5f;
+    public float driftDistance = GameParameters.CloudDriftDistance;
+    public float driftDuration = GameParameters.CloudDriftDuration;
 
     private Vector3 startPosition;
     private Tween driftTween;

@@ -17,17 +17,17 @@ public class AdvancingWall : MonoBehaviour
 
     public TMP_Text timerText;
 
-    public float minInterval = 4f;
-    public float maxInterval = 7f;
+    public float minInterval = GameParameters.AdvancingWallMinIntervalSeconds;
+    public float maxInterval = GameParameters.AdvancingWallMaxIntervalSeconds;
 
-    public float slideDuration = 0.3f;
+    public float slideDuration = GameParameters.AdvancingWallSlideDuration;
 
     public Transform mainCamera;
-    public float shakeDuration = 0.2f;
-    public float shakeStrength = 0.08f;
+    public float shakeDuration = GameParameters.AdvancingWallShakeDuration;
+    public float shakeStrength = GameParameters.AdvancingWallShakeStrength;
 
-    public float warningThreshold = 2f;
-    public float warningScale = 1.15f;
+    public float warningThreshold = GameParameters.AdvancingWallWarningThreshold;
+    public float warningScale = GameParameters.AdvancingWallWarningScale;
 
     private float timeRemaining;
     private int currentWallColumn;
