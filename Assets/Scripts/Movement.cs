@@ -1,5 +1,10 @@
+
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Tilemaps;
+using UnityEngine.SceneManagement;
+using DG.Tweening;
 
 public class Movement : MonoBehaviour
 {
@@ -10,40 +15,82 @@ public class Movement : MonoBehaviour
     public Transform startingBody;
     public Transform tail;
 
-    private readonly KeyboardInput keyboardInput = new KeyboardInput();
-    private readonly CorgiAnimator corgiAnimator = new CorgiAnimator();
+    public Tilemap dangerWall;
+
+    public float undoDuration = 0.15f;
+    public float landingDuration = 0.22f;
+
+    private readonly KeyboardInput keyboardInput =
+        new KeyboardInput();
+
+    private readonly CorgiAnimator corgiAnimator =
+        new CorgiAnimator();
 
     private Corgi corgi;
     private bool isMoving;
 
+    private class MoveSnapshot
+    {
+        public Corgi.UndoState corgiState;
+        public Treat[] treats;
+        public bool[] treatActive;
+    }
+
+    private readonly Stack<MoveSnapshot> undoHistory =
+        new Stack<MoveSnapshot>();
+
     void Start()
     {
-        if (levelGrid == null || levelGrid.grid == null ||
+        if (levelGrid == null ||
+            levelGrid.grid == null ||
             levelGrid.solidGround == null)
         {
-            Debug.LogError("Assign Level Grid, Grid, and Solid Ground!", this);
+            Debug.LogError(
+                "Assign Level Grid, Grid, and Solid Ground!",
+                this
+            );
+
             enabled = false;
             return;
         }
 
-        corgi = new Corgi(transform, bodyPrefab, startingBody, tail, levelGrid);
+        corgi = new Corgi(
+            transform,
+            bodyPrefab,
+            startingBody,
+            tail,
+            levelGrid
+        );
 
-        if (corgiSprites != null)
-        {
-            corgiSprites.RefreshSprites(transform, corgi.HeadCell, corgi.BodyCells, corgi.Body);
-        }
+        RefreshCorgiSprites();
 
         StartCoroutine(InitialGravity());
     }
 
     void Update()
     {
-        if (isMoving || corgi.IsDead)
+        if (Input.GetKeyDown(KeyCode.R))
+        {
+            SceneManager.LoadScene(
+                SceneManager.GetActiveScene().buildIndex
+            );
+            return;
+        }
+
+        if (isMoving || corgi == null || corgi.IsDead)
         {
             return;
         }
 
-        Vector3Int direction = keyboardInput.ReadDirection();
+        if (Input.GetKeyDown(KeyCode.Z))
+        {
+            StartCoroutine(UndoRoutine());
+            return;
+        }
+
+        Vector3Int direction =
+            keyboardInput.ReadDirection();
+
         if (direction != Vector3Int.zero)
         {
             TryMove(direction);
@@ -52,35 +99,64 @@ public class Movement : MonoBehaviour
 
     void TryMove(Vector3Int direction)
     {
-        Vector3Int nextCell = corgi.HeadCell + direction;
+        Vector3Int nextCell =
+            corgi.HeadCell + direction;
 
-        if (!levelGrid.InsideMap(nextCell) || levelGrid.solidGround.HasTile(nextCell))
+        if (!levelGrid.InsideMap(nextCell) ||
+            levelGrid.solidGround.HasTile(nextCell))
         {
             return;
         }
 
-        Treat collectedTreat = levelGrid.FindTreat(nextCell);
-        bool willGrow = corgi.WillGrow(collectedTreat);
+        if (IsDangerCell(nextCell))
+        {
+            corgi.Die();
+            return;
+        }
+
+        Treat collectedTreat =
+            levelGrid.FindTreat(nextCell);
+
+        bool willGrow =
+            corgi.WillGrow(collectedTreat);
 
         if (corgi.Occupies(nextCell, willGrow))
         {
             return;
         }
 
-        StartCoroutine(MoveRoutine(direction, collectedTreat, willGrow));
+        SaveUndoState();
+
+        StartCoroutine(
+            MoveRoutine(
+                direction,
+                collectedTreat,
+                willGrow
+            )
+        );
     }
 
-    IEnumerator MoveRoutine(Vector3Int direction, Treat collectedTreat, bool willGrow)
+    IEnumerator MoveRoutine(
+        Vector3Int direction,
+        Treat collectedTreat,
+        bool willGrow)
     {
         isMoving = true;
 
-        bool keepLastSegmentStill = willGrow && corgi.Body.Count > 0;
-        Vector3Int lastCellBeforeMove = corgi.PrepareMove(willGrow, levelGrid);
+        bool keepLastSegmentStill =
+            willGrow && corgi.Body.Count > 0;
 
-        Vector3[] starts = new Vector3[corgi.Body.Count];
-        Vector3[] ends = new Vector3[corgi.Body.Count];
+        Vector3Int lastCellBeforeMove =
+            corgi.PrepareMove(willGrow, levelGrid);
+
+        Vector3[] starts =
+            new Vector3[corgi.Body.Count];
+
+        Vector3[] ends =
+            new Vector3[corgi.Body.Count];
 
         Vector3 previous = transform.position;
+
         for (int i = 0; i < corgi.Body.Count; i++)
         {
             starts[i] = corgi.Body[i].position;
@@ -95,12 +171,17 @@ public class Movement : MonoBehaviour
         }
 
         Vector3 headStart = transform.position;
-        Vector3Int nextCell = corgi.HeadCell + direction;
+
+        Vector3Int nextCell =
+            corgi.HeadCell + direction;
+
         Vector3 headEnd = levelGrid.GetWorld(nextCell);
 
         if (corgiSprites != null)
         {
-            corgiSprites.RotateSegment(transform, direction);
+            corgiSprites.RotateSegment(
+                transform, direction
+            );
         }
 
         yield return corgiAnimator.AnimateMovement(
@@ -113,12 +194,13 @@ public class Movement : MonoBehaviour
             GameParameters.CorgiMoveDuration
         );
 
-        corgi.FinishMove(nextCell, keepLastSegmentStill, lastCellBeforeMove);
+        corgi.FinishMove(
+            nextCell,
+            keepLastSegmentStill,
+            lastCellBeforeMove
+        );
 
-        if (corgiSprites != null)
-        {
-            corgiSprites.RefreshSprites(transform, corgi.HeadCell, corgi.BodyCells, corgi.Body);
-        }
+        RefreshCorgiSprites();
 
         if (willGrow)
         {
@@ -132,19 +214,37 @@ public class Movement : MonoBehaviour
             }
         }
 
+        CheckCurrentDangerWall();
+
+        if (corgi.IsDead)
+        {
+            yield break;
+        }
+
         yield return ApplyGravity();
-        isMoving = false;
+
+        if (!corgi.IsDead)
+        {
+            isMoving = false;
+        }
     }
 
     IEnumerator InitialGravity()
     {
         isMoving = true;
+
         yield return ApplyGravity();
-        isMoving = false;
+
+        if (!corgi.IsDead)
+        {
+            isMoving = false;
+        }
     }
 
     IEnumerator ApplyGravity()
     {
+        bool fell = false;
+
         while (!HasSupport() && !corgi.IsDead)
         {
             if (corgi.EntirelyBelow(levelGrid.MinCellY))
@@ -154,16 +254,28 @@ public class Movement : MonoBehaviour
             }
 
             Vector3 headStart = transform.position;
-            Vector3Int nextHead = corgi.HeadCell + GameParameters.GravityDirection;
-            Vector3 headEnd = levelGrid.GetWorld(nextHead);
 
-            Vector3[] starts = new Vector3[corgi.Body.Count];
-            Vector3[] ends = new Vector3[corgi.Body.Count];
+            Vector3Int nextHead =
+                corgi.HeadCell +
+                GameParameters.GravityDirection;
+
+            Vector3 headEnd =
+                levelGrid.GetWorld(nextHead);
+
+            Vector3[] starts =
+                new Vector3[corgi.Body.Count];
+
+            Vector3[] ends =
+                new Vector3[corgi.Body.Count];
 
             for (int i = 0; i < corgi.Body.Count; i++)
             {
                 starts[i] = corgi.Body[i].position;
-                ends[i] = levelGrid.GetWorld(corgi.BodyCells[i] + GameParameters.GravityDirection);
+
+                ends[i] = levelGrid.GetWorld(
+                    corgi.BodyCells[i] +
+                    GameParameters.GravityDirection
+                );
             }
 
             yield return corgiAnimator.AnimateMovement(
@@ -177,36 +289,306 @@ public class Movement : MonoBehaviour
             );
 
             corgi.FallOneCell();
+            fell = true;
 
-            Treat collectedTreat = levelGrid.FindTreat(corgi.HeadCell);
-            if (collectedTreat != null && bodyPrefab != null)
+            RefreshCorgiSprites();
+
+            Treat collectedTreat =
+                levelGrid.FindTreat(corgi.HeadCell);
+
+            if (collectedTreat != null &&
+                bodyPrefab != null)
             {
                 corgi.QueueGrowth();
                 collectedTreat.Collect();
             }
+
+            CheckCurrentDangerWall();
+
+            if (corgi.IsDead)
+            {
+                yield break;
+            }
         }
 
-        if (!corgi.IsDead && corgi.EntirelyBelow(levelGrid.MinCellY))
+        if (!corgi.IsDead &&
+            corgi.EntirelyBelow(levelGrid.MinCellY))
         {
             corgi.Die();
+            yield break;
+        }
+
+        if (fell && !corgi.IsDead && HasSupport())
+        {
+            PlayLandingBounce();
         }
     }
 
     bool HasSupport()
     {
-        if (levelGrid.IsSupportingCell(corgi.HeadCell + GameParameters.GravityDirection))
+        if (levelGrid.IsSupportingCell(
+            corgi.HeadCell +
+            GameParameters.GravityDirection))
         {
             return true;
         }
 
         foreach (Vector3Int cell in corgi.BodyCells)
         {
-            if (levelGrid.IsSupportingCell(cell + GameParameters.GravityDirection))
+            if (levelGrid.IsSupportingCell(
+                cell + GameParameters.GravityDirection))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    bool HasSolidGroundSupport()
+    {
+        if (levelGrid.solidGround.HasTile(
+            corgi.HeadCell +
+            GameParameters.GravityDirection))
+        {
+            return true;
+        }
+
+        foreach (Vector3Int cell in corgi.BodyCells)
+        {
+            if (levelGrid.solidGround.HasTile(
+                cell + GameParameters.GravityDirection))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    void SaveUndoState()
+    {
+        MoveSnapshot snapshot = new MoveSnapshot();
+
+        snapshot.corgiState = corgi.CaptureState();
+
+        snapshot.treats = FindObjectsByType<Treat>(
+            FindObjectsInactive.Include,
+            FindObjectsSortMode.None
+        );
+
+        snapshot.treatActive =
+            new bool[snapshot.treats.Length];
+
+        for (int i = 0; i < snapshot.treats.Length; i++)
+        {
+            snapshot.treatActive[i] =
+                snapshot.treats[i].gameObject.activeSelf;
+        }
+
+        undoHistory.Push(snapshot);
+    }
+
+    IEnumerator UndoRoutine()
+    {
+        if (undoHistory.Count == 0 ||
+            !HasSolidGroundSupport())
+        {
+            yield break;
+        }
+
+        isMoving = true;
+
+        Vector3 oldHeadPosition = transform.position;
+
+        Dictionary<Transform, Vector3> oldPositions =
+            new Dictionary<Transform, Vector3>();
+
+        foreach (Transform segment in corgi.Body)
+        {
+            if (segment != null)
+            {
+                segment.DOKill(true);
+                oldPositions[segment] = segment.position;
+            }
+        }
+
+        transform.DOKill(true);
+
+        MoveSnapshot snapshot = undoHistory.Pop();
+
+        corgi.RestoreState(
+            snapshot.corgiState,
+            levelGrid
+        );
+
+        for (int i = 0; i < snapshot.treats.Length; i++)
+        {
+            if (snapshot.treats[i] != null)
+            {
+                snapshot.treats[i].gameObject.SetActive(
+                    snapshot.treatActive[i]
+                );
+            }
+        }
+
+        CheckCurrentDangerWall();
+
+        if (corgi.IsDead)
+        {
+            yield break;
+        }
+
+        Vector3 newHeadPosition = transform.position;
+
+        transform.position = oldHeadPosition;
+
+        Sequence sequence = DOTween.Sequence();
+
+        sequence.Join(
+            transform.DOMove(
+                newHeadPosition,
+                undoDuration
+            ).SetEase(Ease.InOutSine)
+        );
+
+        foreach (Transform segment in corgi.Body)
+        {
+            if (segment == null)
+            {
+                continue;
+            }
+
+            Vector3 target = segment.position;
+
+            if (oldPositions.TryGetValue(
+                segment,
+                out Vector3 oldPosition))
+            {
+                segment.position = oldPosition;
+
+                sequence.Join(
+                    segment.DOMove(
+                        target,
+                        undoDuration
+                    ).SetEase(Ease.InOutSine)
+                );
+            }
+        }
+
+        yield return sequence.WaitForCompletion();
+
+        RefreshCorgiSprites();
+
+        CheckCurrentDangerWall();
+
+        if (!corgi.IsDead)
+        {
+            isMoving = false;
+        }
+    }
+
+    void PlayLandingBounce()
+    {
+        List<Transform> segments =
+            new List<Transform>();
+
+        segments.Add(transform);
+
+        foreach (Transform segment in corgi.Body)
+        {
+            segments.Add(segment);
+        }
+
+        foreach (Transform segment in segments)
+        {
+            if (segment == null)
+            {
+                continue;
+            }
+            segment.DOKill(true);
+
+            Vector3 scale = segment.localScale;
+
+            segment.DOPunchScale(
+                new Vector3(
+                    scale.x * 0.06f,
+                    -scale.y * 0.12f,
+                    0f
+                ),
+                landingDuration,
+                4,
+                0.5f
+            );
+        }
+    }
+
+    void RefreshCorgiSprites()
+    {
+        if (corgiSprites == null)
+        {
+            return;
+        }
+
+        corgiSprites.RefreshSprites(
+            transform,
+            corgi.HeadCell,
+            corgi.BodyCells,
+            corgi.Body
+        );
+    }
+
+    bool IsDangerCell(Vector3Int cell)
+    {
+        return dangerWall != null &&
+               dangerWall.HasTile(cell);
+    }
+
+    void CheckCurrentDangerWall()
+    {
+        if (corgi == null ||
+            corgi.IsDead ||
+            dangerWall == null)
+        {
+            return;
+        }
+
+        if (IsDangerCell(corgi.HeadCell))
+        {
+            corgi.Die();
+            return;
+        }
+
+        foreach (Vector3Int cell in corgi.BodyCells)
+        {
+            if (IsDangerCell(cell))
+            {
+                corgi.Die();
+                return;
+            }
+        }
+    }
+
+    public void CheckWallCollision(int wallColumn)
+    {
+        if (corgi == null || corgi.IsDead)
+        {
+            return;
+        }
+
+        if (corgi.HeadCell.x <= wallColumn)
+        {
+            corgi.Die();
+            return;
+        }
+
+        foreach (Vector3Int cell in corgi.BodyCells)
+        {
+            if (cell.x <= wallColumn)
+            {
+                corgi.Die();
+                return;
+            }
+        }
     }
 }

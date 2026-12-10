@@ -9,7 +9,10 @@ public class LevelGrid : MonoBehaviour
     private Vector3Int minCell;
     private Vector3Int maxCell;
 
+    public int MinCellX => minCell.x;
+    public int MaxCellX => maxCell.x;
     public int MinCellY => minCell.y;
+    public int MaxCellY => maxCell.y;
 
     void Awake()
     {
