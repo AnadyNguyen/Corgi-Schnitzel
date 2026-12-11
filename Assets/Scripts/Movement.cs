@@ -28,6 +28,7 @@ public class Movement : MonoBehaviour
 
     private Corgi corgi;
     private bool isMoving;
+    private bool inputEnabled;
 
     private class MoveSnapshot
     {
@@ -77,7 +78,10 @@ public class Movement : MonoBehaviour
             return;
         }
 
-        if (isMoving || corgi == null || corgi.IsDead)
+        if (!inputEnabled ||
+            isMoving ||
+            corgi == null ||
+            corgi.IsDead)
         {
             return;
         }
@@ -506,6 +510,7 @@ public class Movement : MonoBehaviour
             {
                 continue;
             }
+
             segment.DOKill(true);
 
             Vector3 scale = segment.localScale;
@@ -590,5 +595,10 @@ public class Movement : MonoBehaviour
                 return;
             }
         }
+    }
+
+    public void SetInputEnabled(bool enabled)
+    {
+        inputEnabled = enabled;
     }
 }

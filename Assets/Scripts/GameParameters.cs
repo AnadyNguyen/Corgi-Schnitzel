@@ -18,8 +18,8 @@ public static class GameParameters
     public static readonly Vector3Int StartingBodyDirection = Vector3Int.left;
     public static readonly Vector3Int GravityDirection = Vector3Int.down;
     
-    public const float AdvancingWallMinIntervalSeconds = 4f;
-    public const float AdvancingWallMaxIntervalSeconds = 7f;
+    public const float AdvancingWallMinIntervalSeconds = 1f;
+    public const float AdvancingWallMaxIntervalSeconds = 3f;
     public const float AdvancingWallSlideDuration = 0.3f;
     public const float AdvancingWallShakeDuration = 0.2f;
     public const float AdvancingWallShakeStrength = 0.08f;

@@ -44,6 +44,7 @@ public class AdvancingWall : MonoBehaviour
 
     private bool warningActive;
     private bool hasFlashed;
+    private bool gameStarted;
 
     void Start()
     {
@@ -85,6 +86,11 @@ public class AdvancingWall : MonoBehaviour
 
     void Update()
     {
+        if (!gameStarted)
+        {
+            return;
+        }
+
         timeRemaining -= Time.deltaTime;
 
         if (timeRemaining <= 1f && !hasFlashed)
@@ -204,7 +210,6 @@ public class AdvancingWall : MonoBehaviour
         }
     }
 
-    
     void FlashNextColumn()
     {
         int nextColumn = currentWallColumn + 1;
@@ -294,7 +299,7 @@ public class AdvancingWall : MonoBehaviour
             Mathf.Max(0f, timeRemaining)
         );
 
-        timerText.text = "WALL IN: " + seconds;
+        timerText.text = "WALL ADVANCES IN: " + seconds;
 
         if (timeRemaining <= warningThreshold)
         {
@@ -359,6 +364,11 @@ public class AdvancingWall : MonoBehaviour
         playerMovement.CheckWallCollision(
             currentWallColumn
         );
+    }
+
+    public void BeginGame()
+    {
+        gameStarted = true;
     }
 
     void OnDisable()
