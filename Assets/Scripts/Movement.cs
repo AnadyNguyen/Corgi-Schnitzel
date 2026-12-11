@@ -247,7 +247,7 @@ public class Movement : MonoBehaviour
 
         while (!HasSupport() && !corgi.IsDead)
         {
-            if (corgi.EntirelyBelow(levelGrid.MinCellY))
+            if (corgi.BelowMap(levelGrid.MinCellY))
             {
                 corgi.Die();
                 yield break;
@@ -312,7 +312,7 @@ public class Movement : MonoBehaviour
         }
 
         if (!corgi.IsDead &&
-            corgi.EntirelyBelow(levelGrid.MinCellY))
+            corgi.BelowMap(levelGrid.MinCellY))
         {
             corgi.Die();
             yield break;
