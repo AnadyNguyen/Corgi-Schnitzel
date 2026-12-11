@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 using DG.Tweening;
+using UnityEngine.SceneManagement;
 
 public class WinScreen : MonoBehaviour
 {
@@ -15,6 +16,7 @@ public class WinScreen : MonoBehaviour
     [Header("Gameplay References")]
     [SerializeField] private Movement playerMovement;
     [SerializeField] private AdvancingWall wallController;
+    
 
     private Vector2 logoStartPosition;
     private Vector2 buttonStartPosition;
@@ -58,43 +60,7 @@ public class WinScreen : MonoBehaviour
 
     private void StartGame()
     {
-        if (gameStarting)
-            return;
-
-        gameStarting = true;
-        canvasGroup.interactable = false;
-
-        logoRockTween?.Kill();
-
-        Sequence outro = DOTween.Sequence();
-
-        outro.Append(restartButton.DOScale(
-            new Vector3(buttonStartScale.x * 1.15f,
-                        buttonStartScale.y * 0.8f,
-                        buttonStartScale.z),
-            0.12f));
-
-        outro.Append(restartButton.DOScale(buttonStartScale, 0.12f));
-
-        outro.Append(restartButton.DOAnchorPos(
-            buttonStartPosition + Vector2.down * 700f, 0.5f)
-            .SetEase(Ease.InCubic));
-
-        outro.Join(logo.DORotate(Vector3.zero, 0.3f));
-
-        outro.Append(logo.DOAnchorPos(
-            logoStartPosition + Vector2.up * 900f, 0.6f)
-            .SetEase(Ease.InCubic));
-
-        outro.Append(tintPanel.DOFade(0f, 0.7f));
-
-        outro.OnComplete(() =>
-        {
-            canvasGroup.blocksRaycasts = false;
-
-            playerMovement.SetInputEnabled(true);
-            wallController.BeginGame();
-        });
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex); // Reloads scene
     }
 
     private void OnDestroy()
