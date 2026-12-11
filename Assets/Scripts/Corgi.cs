@@ -183,22 +183,22 @@ public class Corgi
         }
     }
 
-    public bool EntirelyBelow(int minimumY)
+    public bool BelowMap(int minimumY)
     {
-        if (HeadCell.y >= minimumY)
+        if (HeadCell.y <= minimumY)
         {
-            return false;
+            return true;
         }
 
         foreach (Vector3Int cell in bodyCells)
         {
-            if (cell.y >= minimumY)
+            if (cell.y <= minimumY)
             {
-                return false;
+                return true;
             }
         }
 
-        return true;
+        return false;
     }
 
     public class UndoState
