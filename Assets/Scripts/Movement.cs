@@ -11,6 +11,7 @@ public class Movement : MonoBehaviour
     public LevelGrid levelGrid;
     public CorgiSprites corgiSprites;
     public Corgi corgi;
+    public Doghouse doghouse;
 
     public Transform bodyPrefab;
     public Transform startingBody;
@@ -197,7 +198,7 @@ public class Movement : MonoBehaviour
             ends,
             GameParameters.CorgiMoveDuration
         );
-
+        
         corgi.FinishMove(
             nextCell,
             keepLastSegmentStill,
@@ -216,6 +217,13 @@ public class Movement : MonoBehaviour
             {
                 corgi.UsePendingGrowth();
             }
+        }
+        
+        if (doghouse.TryWin(corgi.HeadCell, levelGrid)) 
+        {
+            SetInputEnabled(false);
+            isMoving = false;
+            yield break;
         }
 
         CheckCurrentDangerWall();
