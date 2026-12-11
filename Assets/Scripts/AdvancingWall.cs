@@ -82,6 +82,7 @@ public class AdvancingWall : MonoBehaviour
         originalWarningColor = warningTilemap.color;
 
         UpdateTimer();
+        timerText.gameObject.SetActive(false);
     }
 
     void Update()
@@ -369,6 +370,8 @@ public class AdvancingWall : MonoBehaviour
     public void BeginGame()
     {
         gameStarted = true;
+        UpdateTimer();
+        timerText.gameObject.SetActive(true);
     }
 
     void OnDisable()
