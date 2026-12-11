@@ -104,9 +104,18 @@ public class AdvancingWall : MonoBehaviour
         {
             AdvanceWall();
 
-            timeRemaining = Random.Range(
-                minInterval, maxInterval
-            );
+            timeRemaining = Random.Range(minInterval, maxInterval);
+            
+            Corgi corgi = playerMovement.corgi;
+            
+            if (corgi.Size >= 12)
+            {
+                timeRemaining = GameParameters.AdvancingWallSecondReductionSeconds;
+            }
+            else if (corgi.Size >= 8)
+            {
+                timeRemaining = GameParameters.AdvancingWallFirstReductionSeconds;
+            }
 
             hasFlashed = false;
         }
