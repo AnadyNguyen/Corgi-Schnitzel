@@ -10,6 +10,7 @@ public class Movement : MonoBehaviour
 {
     public LevelGrid levelGrid;
     public CorgiSprites corgiSprites;
+    public Corgi corgi;
 
     public Transform bodyPrefab;
     public Transform startingBody;
@@ -25,8 +26,7 @@ public class Movement : MonoBehaviour
 
     private readonly CorgiAnimator corgiAnimator =
         new CorgiAnimator();
-
-    private Corgi corgi;
+    
     private bool isMoving;
     private bool inputEnabled;
 
