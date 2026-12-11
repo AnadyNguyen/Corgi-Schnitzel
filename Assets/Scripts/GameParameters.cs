@@ -13,7 +13,7 @@ public static class GameParameters
     public const float StraightBodyAngleOffsetDegrees = 90f;
     public static float cameraSmoothTime = .2f;
 
-    public static readonly Vector2 MapBottomLeft = new Vector2(-15, -8);
+    public static readonly Vector2 MapBottomLeft = new Vector2(-15, -12);
     public static readonly Vector2 MapTopRight = new Vector2(70, 25);
     public static readonly Vector3Int StartingBodyDirection = Vector3Int.left;
     public static readonly Vector3Int GravityDirection = Vector3Int.down;
